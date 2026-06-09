@@ -15,13 +15,43 @@ services:
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    networks:
+      - mlops_network
 
   postgres:
     image: postgres:15
     container_name: postgres_db
     ports:
       - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
     environment:
       POSTGRES_USER: mlops_user
       POSTGRES_PASSWORD: mlops_pass
       POSTGRES_DB: mlops_db
+    networks:
+      - mlops_network
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.13.0
+    container_name: mlflow
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow_data:/mlflow
+    command: >
+      mlflow server
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --default-artifact-root /mlflow/artifacts
+      --host 0.0.0.0
+      --port 5000
+    networks:
+      - mlops_network
+
+networks:
+  mlops_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  mlflow_data:
