@@ -1,6 +1,10 @@
 import json
 import psycopg2
 from kafka import KafkaConsumer
+from dotenv import load_dotenv
+import os
+
+load_dotenv('../.env')
 
 # --- Connect to PostgreSQL ---
 conn = psycopg2.connect(

@@ -1,6 +1,9 @@
 import os
 import pandas as pd
 from sqlalchemy import create_engine, text
+from dotenv import load_dotenv
+
+load_dotenv('../.env')
 
 # --- Database Connection ---
 DB_USER     = 'mlops_user'

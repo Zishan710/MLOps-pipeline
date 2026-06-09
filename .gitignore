@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# Virtual Environment
+venv/
+env/
+.venv/
+
+# Environment Variables — NEVER commit credentials
+.env
+
+# ML Model Files — tracked by DVC or too large for Git
+*.pkl
+*.joblib
+*.h5
+
+# Data Files — tracked by DVC not Git
+data/raw/*.csv
+data/validated/*.csv
+data/processed/*.csv
+
+# MLflow local runs — stored in Docker volume
+mlruns/
+mlflow.db
+
+# DVC cache
+.dvc/cache/
+.dvc/tmp/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Logs
+*.log
+logs/

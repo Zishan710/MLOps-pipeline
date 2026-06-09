@@ -11,18 +11,23 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import (
     accuracy_score,
     f1_score,
+    precision_score,
+    recall_score,
     classification_report,
     confusion_matrix
 )
 from xgboost import XGBClassifier
+from dotenv import load_dotenv
 
 # ================================================
-# CONFIGURATION
+# LOAD ENVIRONMENT VARIABLES
 # ================================================
+load_dotenv('../.env')
+
 INPUT_PATH  = '../data/processed/features.csv'
 MODEL_PATH  = '../fastapi/model.pkl'
-MLFLOW_URI  = 'http://localhost:5000'
-EXPERIMENT  = 'transaction_status_prediction'
+MLFLOW_URI  = os.getenv('MLFLOW_URI',  'http://localhost:5000')
+EXPERIMENT  = os.getenv('EXPERIMENT',  'transaction_status_prediction')
 
 os.makedirs(os.path.dirname(MODEL_PATH), exist_ok=True)
 
@@ -35,10 +40,12 @@ mlflow.set_experiment(EXPERIMENT)
 # ================================================
 # LOAD DATA
 # ================================================
-print("Loading processed features...")
+print("=" * 60)
+print("MLOps Training Pipeline")
+print("=" * 60)
+print("\nLoading processed features...")
 df = pd.read_csv(INPUT_PATH)
-print(f"Dataset shape: {df.shape}")
-print("-" * 60)
+print(f"Dataset shape : {df.shape}")
 
 TARGET   = 'status'
 FEATURES = [col for col in df.columns if col != TARGET]
@@ -48,14 +55,15 @@ y = df[TARGET]
 
 X_train, X_test, y_train, y_test = train_test_split(
     X, y,
-    test_size=0.2,
-    random_state=42,
-    stratify=y
+    test_size    = 0.2,
+    random_state = 42,
+    stratify     = y
 )
 
-print(f"Train size : {len(X_train)} rows")
-print(f"Test size  : {len(X_test)} rows")
-print(f"Target distribution:\n{y.value_counts()}")
+print(f"Train size    : {len(X_train)} rows")
+print(f"Test size     : {len(X_test)} rows")
+print(f"\nTarget distribution:")
+print(y.value_counts().to_string())
 
 # ================================================
 # DEFINE MODELS
@@ -63,42 +71,42 @@ print(f"Target distribution:\n{y.value_counts()}")
 models = {
     'RandomForest': {
         'model': RandomForestClassifier(
-            n_estimators=100,
-            max_depth=5,
-            random_state=42,
-            class_weight='balanced'
+            n_estimators = 100,
+            max_depth    = 5,
+            random_state = 42,
+            class_weight = 'balanced'
         ),
         'params': {
             'n_estimators': 100,
-            'max_depth': 5,
+            'max_depth'   : 5,
             'class_weight': 'balanced'
         }
     },
     'LogisticRegression': {
         'model': LogisticRegression(
-            max_iter=1000,
-            random_state=42,
-            class_weight='balanced'
+            max_iter     = 1000,
+            random_state = 42,
+            class_weight = 'balanced'
         ),
         'params': {
-            'max_iter': 1000,
+            'max_iter'   : 1000,
             'class_weight': 'balanced'
         }
     },
     'XGBoost': {
         'model': XGBClassifier(
-            n_estimators=100,
-            max_depth=3,
-            learning_rate=0.1,
-            random_state=42,
-            eval_metric='mlogloss',
-            verbosity=0
+            n_estimators  = 100,
+            max_depth     = 3,
+            learning_rate = 0.1,
+            random_state  = 42,
+            eval_metric   = 'mlogloss',
+            verbosity     = 0
         ),
         'params': {
-            'n_estimators': 100,
-            'max_depth': 3,
+            'n_estimators' : 100,
+            'max_depth'    : 3,
             'learning_rate': 0.1,
-            'eval_metric': 'mlogloss'
+            'eval_metric'  : 'mlogloss'
         }
     }
 }
@@ -110,7 +118,9 @@ results = {}
 
 for model_name, model_config in models.items():
 
-    print(f"\n[TRAINING] {model_name}...")
+    print(f"\n{'=' * 60}")
+    print(f"[TRAINING] {model_name}")
+    print(f"{'=' * 60}")
 
     with mlflow.start_run(run_name=model_name):
 
@@ -121,33 +131,39 @@ for model_name, model_config in models.items():
         # --- Evaluate ---
         y_pred = model.predict(X_test)
 
-        accuracy = accuracy_score(y_test, y_pred)
-        f1       = f1_score(y_test, y_pred, average='weighted', zero_division=0)
+        accuracy  = accuracy_score(y_test, y_pred)
+        f1        = f1_score(       y_test, y_pred, average='weighted', zero_division=0)
+        precision = precision_score(y_test, y_pred, average='weighted', zero_division=0)
+        recall    = recall_score(   y_test, y_pred, average='weighted', zero_division=0)
 
-        # --- Log Parameters to MLflow ---
+        # --- Log Parameters ---
         mlflow.log_params(model_config['params'])
 
-        # --- Log Metrics to MLflow ---
-        mlflow.log_metric('accuracy', accuracy)
-        mlflow.log_metric('f1_weighted', f1)
+        # --- Log All Metrics ---
+        mlflow.log_metric('accuracy',           accuracy)
+        mlflow.log_metric('f1_weighted',        f1)
+        mlflow.log_metric('precision_weighted', precision)
+        mlflow.log_metric('recall_weighted',    recall)
 
-        # --- Log Model to MLflow Registry ---
+        # --- Log Model to Registry ---
         if model_name == 'XGBoost':
             mlflow.xgboost.log_model(
                 model,
-                name='model',
-                registered_model_name=f'mlops_{model_name}'
+                name                  = 'model',
+                registered_model_name = f'mlops_{model_name}'
             )
         else:
             mlflow.sklearn.log_model(
                 model,
-                name='model',
-                registered_model_name=f'mlops_{model_name}'
+                name                  = 'model',
+                registered_model_name = f'mlops_{model_name}'
             )
 
         # --- Print Results ---
-        print(f"  Accuracy    : {accuracy:.4f} ({accuracy*100:.2f}%)")
-        print(f"  F1 Weighted : {f1:.4f}")
+        print(f"\n  Accuracy            : {accuracy:.4f}  ({accuracy*100:.2f}%)")
+        print(f"  F1 Score (weighted) : {f1:.4f}")
+        print(f"  Precision (weighted): {precision:.4f}")
+        print(f"  Recall (weighted)   : {recall:.4f}")
 
         label_map      = {0: 'failed', 1: 'pending', 2: 'success'}
         present_labels = sorted(y_test.unique())
@@ -156,63 +172,72 @@ for model_name, model_config in models.items():
         print(f"\n  Classification Report:")
         print(classification_report(
             y_test, y_pred,
-            labels=present_labels,
-            target_names=present_names,
-            zero_division=0
+            labels       = present_labels,
+            target_names = present_names,
+            zero_division = 0
         ))
 
         print(f"  Confusion Matrix:")
         print(confusion_matrix(y_test, y_pred))
 
-        # --- Store Results for Comparison ---
+        # --- Store for Comparison ---
         results[model_name] = {
-            'model'   : model,
-            'accuracy': accuracy,
-            'f1'      : f1
+            'model'    : model,
+            'accuracy' : accuracy,
+            'f1'       : f1,
+            'precision': precision,
+            'recall'   : recall
         }
 
 # ================================================
-# SELECT BEST MODEL
+# MODEL COMPARISON TABLE
 # ================================================
-print("\n" + "=" * 60)
+print(f"\n{'=' * 60}")
 print("MODEL COMPARISON")
-print("=" * 60)
-print(f"{'Model':<25} {'F1 Weighted':<15} {'Accuracy':<10}")
-print("-" * 60)
+print(f"{'=' * 60}")
+print(f"{'Model':<25} {'F1':>8} {'Accuracy':>10} {'Precision':>11} {'Recall':>8}")
+print(f"{'-' * 60}")
 
-for name, metrics in results.items():
-    print(f"{name:<25} {metrics['f1']:<15.4f} {metrics['accuracy']:<10.4f}")
+for name, m in results.items():
+    print(f"{name:<25} {m['f1']:>8.4f} {m['accuracy']:>10.4f} {m['precision']:>11.4f} {m['recall']:>8.4f}")
 
-# Primary: highest F1 — tiebreak: highest Accuracy
+# ================================================
+# SELECT BEST MODEL
+# Primary: F1, Tiebreak: Accuracy
+# ================================================
 best_name = max(
     results,
     key=lambda name: (results[name]['f1'], results[name]['accuracy'])
 )
 
-best_model   = results[best_name]['model']
-best_f1      = results[best_name]['f1']
-best_accuracy= results[best_name]['accuracy']
+best = results[best_name]
 
-print(f"\nBest Model : {best_name}")
-print(f"Best F1    : {best_f1:.4f}")
-print(f"Best Acc   : {best_accuracy:.4f}")
+print(f"\n{'=' * 60}")
+print(f"BEST MODEL: {best_name}")
+print(f"{'=' * 60}")
+print(f"  F1 Score  : {best['f1']:.4f}")
+print(f"  Accuracy  : {best['accuracy']:.4f}")
+print(f"  Precision : {best['precision']:.4f}")
+print(f"  Recall    : {best['recall']:.4f}")
 
 # ================================================
 # SAVE BEST MODEL AS PKL
 # ================================================
 with open(MODEL_PATH, 'wb') as f:
-    pickle.dump(best_model, f)
+    pickle.dump(best['model'], f)
 
 print(f"\nBest model ({best_name}) saved to: {MODEL_PATH}")
 
 # ================================================
-# LOG BEST MODEL INFO TO MLFLOW
+# LOG BEST MODEL SELECTION TO MLFLOW
 # ================================================
 with mlflow.start_run(run_name='best_model_selection'):
-    mlflow.log_param('best_model', best_name)
-    mlflow.log_metric('best_f1', best_f1)
-    mlflow.log_metric('best_accuracy', best_accuracy)
+    mlflow.log_param ('best_model',       best_name)
+    mlflow.log_metric('best_f1',          best['f1'])
+    mlflow.log_metric('best_accuracy',    best['accuracy'])
+    mlflow.log_metric('best_precision',   best['precision'])
+    mlflow.log_metric('best_recall',      best['recall'])
 
-print("\nBest model selection logged to MLflow.")
-print("Training pipeline complete.")
-print(f"\nMLflow UI → http://localhost:5000")
+print("Best model selection logged to MLflow.")
+print(f"\nTraining pipeline complete.")
+print(f"MLflow UI → {MLFLOW_URI}")
